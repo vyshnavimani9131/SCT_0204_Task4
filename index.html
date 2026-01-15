@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Product Information Extractor</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+    * {
+        box-sizing: border-box;
+        font-family: Arial, sans-serif;
+    }
+
+    body {
+        background: #f1f5f9;
+        padding: 20px;
+    }
+
+    h2 {
+        text-align: center;
+        margin-bottom: 15px;
+    }
+
+    .btn-container {
+        display: flex;
+        gap: 10px;
+        justify-content: center;
+        flex-wrap: wrap;
+        margin-bottom: 15px;
+    }
+
+    button {
+        padding: 10px 15px;
+        background: #38bdf8;
+        border: none;
+        border-radius: 5px;
+        cursor: pointer;
+        min-width: 150px;
+    }
+
+    button.clear {
+        background: #ef4444;
+        color: white;
+    }
+
+    .table-container {
+        overflow-x: auto;
+        background: white;
+        border-radius: 8px;
+    }
+
+    table {
+        width: 100%;
+        min-width: 500px;
+        border-collapse: collapse;
+    }
+
+    th, td {
+        padding: 10px;
+        border: 1px solid #ccc;
+        white-space: nowrap;
+    }
+
+    th {
+        background: #e2e8f0;
+    }
+
+    @media (max-width: 600px) {
+        button {
+            width: 100%;
+        }
+    }
+</style>
+</head>
+
+<body>
+
+<h2>Product Information Extractor</h2>
+
+<div class="btn-container">
+    <button onclick="fetchProducts()">Extract Products</button>
+    <button onclick="downloadCSV()">Download CSV</button>
+    <button class="clear" onclick="clearProducts()">Clear Products</button>
+</div>
+
+<div class="table-container">
+    <table>
+        <thead>
+            <tr>
+                <th>Product Name</th>
+                <th>Price</th>
+                <th>Rating</th>
+            </tr>
+        </thead>
+        <tbody id="tableBody"></tbody>
+    </table>
+</div>
+
+<script>
+let products = [];
+
+function fetchProducts() {
+    const proxy = "https://api.allorigins.win/raw?url=";
+    const url = "https://books.toscrape.com/";
+
+    fetch(proxy + url)
+        .then(res => res.text())
+        .then(html => {
+            const doc = new DOMParser().parseFromString(html, "text/html");
+            const items = doc.querySelectorAll(".product_pod");
+
+            const tbody = document.getElementById("tableBody");
+            tbody.innerHTML = "";
+            products = [];
+
+            items.forEach(item => {
+                const name = item.querySelector("h3 a").getAttribute("title");
+                const price = item.querySelector(".price_color").innerText;
+                const rating = item.querySelector(".star-rating").classList[1];
+
+                products.push({ name, price, rating });
+
+                tbody.innerHTML += `
+                    <tr>
+                        <td>${name}</td>
+                        <td>${price}</td>
+                        <td>${rating}</td>
+                    </tr>
+                `;
+            });
+
+            // 🔹 Auto scroll back to top
+            window.scrollTo({ top: 0, behavior: "smooth" });
+        })
+        .catch(() => alert("Unable to fetch data"));
+}
+
+function clearProducts() {
+    document.getElementById("tableBody").innerHTML = "";
+    products = [];
+    window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function downloadCSV() {
+    if (products.length === 0) {
+        alert("No data available");
+        return;
+    }
+
+    let csv = "Product Name,Price,Rating\n";
+    products.forEach(p => {
+        csv += `"${p.name}",${p.price},${p.rating}\n`;
+    });
+
+    const blob = new Blob([csv], { type: "text/csv" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = "products.csv";
+    link.click();
+}
+</script>
+
+</body>
+</html>
