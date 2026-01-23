@@ -6,70 +6,80 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
 <style>
-    * {
-        box-sizing: border-box;
-        font-family: Arial, sans-serif;
-    }
+* {
+    box-sizing: border-box;
+    font-family: Arial, sans-serif;
+}
 
-    body {
-        background: #f1f5f9;
-        padding: 20px;
-    }
+body {
+    background: #f1f5f9;
+    padding: 20px;
+}
 
-    h2 {
-        text-align: center;
-        margin-bottom: 15px;
-    }
+h2 {
+    text-align: center;
+    margin-bottom: 15px;
+}
 
-    .btn-container {
-        display: flex;
-        gap: 10px;
-        justify-content: center;
-        flex-wrap: wrap;
-        margin-bottom: 15px;
-    }
+.btn-container {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin-bottom: 15px;
+}
 
+button {
+    padding: 10px 15px;
+    background: #38bdf8;
+    border: none;
+    border-radius: 5px;
+    cursor: pointer;
+    min-width: 150px;
+}
+
+button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+button.clear {
+    background: #ef4444;
+    color: white;
+}
+
+.table-container {
+    overflow-x: auto;
+    background: white;
+    border-radius: 8px;
+}
+
+table {
+    width: 100%;
+    min-width: 500px;
+    border-collapse: collapse;
+}
+
+th, td {
+    padding: 10px;
+    border: 1px solid #ccc;
+    white-space: nowrap;
+}
+
+td:first-child {
+    white-space: normal;
+    max-width: 300px;
+}
+
+th {
+    background: #e2e8f0;
+}
+
+@media (max-width: 600px) {
     button {
-        padding: 10px 15px;
-        background: #38bdf8;
-        border: none;
-        border-radius: 5px;
-        cursor: pointer;
-        min-width: 150px;
-    }
-
-    button.clear {
-        background: #ef4444;
-        color: white;
-    }
-
-    .table-container {
-        overflow-x: auto;
-        background: white;
-        border-radius: 8px;
-    }
-
-    table {
         width: 100%;
-        min-width: 500px;
-        border-collapse: collapse;
     }
-
-    th, td {
-        padding: 10px;
-        border: 1px solid #ccc;
-        white-space: nowrap;
-    }
-
-    th {
-        background: #e2e8f0;
-    }
-
-    @media (max-width: 600px) {
-        button {
-            width: 100%;
-        }
-    }
+}
 </style>
 </head>
 
@@ -78,7 +88,7 @@
 <h2>Product Information Extractor</h2>
 
 <div class="btn-container">
-    <button onclick="fetchProducts()">Extract Products</button>
+    <button id="fetchBtn">Extract Products</button>
     <button onclick="downloadCSV()">Download CSV</button>
     <button class="clear" onclick="clearProducts()">Clear Products</button>
 </div>
@@ -98,13 +108,24 @@
 
 <script>
 let products = [];
+const fetchBtn = document.getElementById("fetchBtn");
+
+fetchBtn.addEventListener("click", fetchProducts);
 
 function fetchProducts() {
+    if (products.length && !confirm("Refetch products?")) return;
+
+    fetchBtn.disabled = true;
+    fetchBtn.innerText = "Loading...";
+
     const proxy = "https://api.allorigins.win/raw?url=";
     const url = "https://books.toscrape.com/";
 
-    fetch(proxy + url)
-        .then(res => res.text())
+    fetch(proxy + encodeURIComponent(url))
+        .then(res => {
+            if (!res.ok) throw new Error("Network error");
+            return res.text();
+        })
         .then(html => {
             const doc = new DOMParser().parseFromString(html, "text/html");
             const items = doc.querySelectorAll(".product_pod");
@@ -114,25 +135,35 @@ function fetchProducts() {
             products = [];
 
             items.forEach(item => {
-                const name = item.querySelector("h3 a").getAttribute("title");
-                const price = item.querySelector(".price_color").innerText;
-                const rating = item.querySelector(".star-rating").classList[1];
+                const name = item.querySelector("h3 a")?.getAttribute("title") || "N/A";
+                const price = item.querySelector(".price_color")?.innerText || "N/A";
+
+                const ratingEl = item.querySelector(".star-rating");
+                const rating = ratingEl
+                    ? [...ratingEl.classList].find(c => c !== "star-rating")
+                    : "N/A";
 
                 products.push({ name, price, rating });
 
-                tbody.innerHTML += `
-                    <tr>
-                        <td>${name}</td>
-                        <td>${price}</td>
-                        <td>${rating}</td>
-                    </tr>
+                const row = document.createElement("tr");
+                row.innerHTML = `
+                    <td>${name}</td>
+                    <td>${price}</td>
+                    <td>${rating}</td>
                 `;
+                tbody.appendChild(row);
             });
 
-            // 🔹 Auto scroll back to top
             window.scrollTo({ top: 0, behavior: "smooth" });
         })
-        .catch(() => alert("Unable to fetch data"));
+        .catch(err => {
+            alert("Unable to fetch data");
+            console.error(err);
+        })
+        .finally(() => {
+            fetchBtn.disabled = false;
+            fetchBtn.innerText = "Extract Products";
+        });
 }
 
 function clearProducts() {
@@ -142,14 +173,16 @@ function clearProducts() {
 }
 
 function downloadCSV() {
-    if (products.length === 0) {
+    if (!products.length) {
         alert("No data available");
         return;
     }
 
     let csv = "Product Name,Price,Rating\n";
+
     products.forEach(p => {
-        csv += `"${p.name}",${p.price},${p.rating}\n`;
+        const safeName = p.name.replace(/"/g, '""');
+        csv += `"${safeName}",${p.price},${p.rating}\n`;
     });
 
     const blob = new Blob([csv], { type: "text/csv" });
